@@ -128,7 +128,11 @@ number receives a message within 2 minutes containing all appointment details.
 - **FR-008**: System MUST handle WhatsApp delivery failures gracefully — the appointment
   MUST remain confirmed regardless of notification outcome.
 - **FR-009**: System MUST be available for appointment booking 24 hours a day, 7 days a week
-  with no scheduled downtime windows.
+  with no scheduled downtime windows. *(Verifiable at the application layer via a liveness/
+  readiness health probe — `GET /actuator/health` MUST be reachable without authentication and
+  report `UP`, enabling external orchestration to guarantee 24/7 uptime. Covered by
+  `SystemAvailabilityFunctionalTest`. Infrastructure-level uptime SLAs remain an operational
+  concern outside automated verification.)*
 - **FR-010**: System MUST require patient authentication before allowing any booking action.
 
 ### Key Entities

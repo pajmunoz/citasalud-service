@@ -2,6 +2,7 @@ package org.ups.citasalud.infrastructure.config;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,7 +26,6 @@ public class DataSeeder implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
 
     private static final String SEEDED_EMAIL = "paciente@citasalud.co";
-    private static final String SEEDED_PASSWORD = "Test1234!";
     private static final String SEEDED_PHONE = "+573001234567";
 
     private static final UUID DOCTOR_1 = UUID.fromString("d1000000-0000-0000-0000-000000000001");
@@ -35,13 +35,16 @@ public class DataSeeder implements ApplicationRunner {
     private final PatientJpaRepository patientJpaRepository;
     private final TimeSlotJpaRepository timeSlotJpaRepository;
     private final PasswordEncoder passwordEncoder;
+    private final String seedPassword;
 
     public DataSeeder(PatientJpaRepository patientJpaRepository,
                       TimeSlotJpaRepository timeSlotJpaRepository,
-                      PasswordEncoder passwordEncoder) {
+                      PasswordEncoder passwordEncoder,
+                      @Value("${app.seed.password}") String seedPassword) {
         this.patientJpaRepository = patientJpaRepository;
         this.timeSlotJpaRepository = timeSlotJpaRepository;
         this.passwordEncoder = passwordEncoder;
+        this.seedPassword = seedPassword;
     }
 
     @Override
@@ -59,7 +62,7 @@ public class DataSeeder implements ApplicationRunner {
                 UUID.randomUUID(),
                 "Paciente Demo",
                 SEEDED_EMAIL,
-                passwordEncoder.encode(SEEDED_PASSWORD),
+                passwordEncoder.encode(seedPassword),
                 SEEDED_PHONE,
                 LocalDateTime.now(),
                 true

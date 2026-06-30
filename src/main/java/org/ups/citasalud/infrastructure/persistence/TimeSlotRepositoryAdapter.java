@@ -1,6 +1,7 @@
 package org.ups.citasalud.infrastructure.persistence;
 
 import jakarta.persistence.OptimisticLockException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 import org.ups.citasalud.domain.model.SlotNotAvailableException;
 import org.ups.citasalud.domain.model.SlotStatus;
@@ -46,7 +47,7 @@ public class TimeSlotRepositoryAdapter implements TimeSlotRepository {
         try {
             return TimeSlotMapper.toDomain(
                     jpaRepository.save(TimeSlotMapper.toEntity(slot)));
-        } catch (OptimisticLockException e) {
+        } catch (OptimisticLockException | OptimisticLockingFailureException e) {
             throw new SlotNotAvailableException(
                     "El turno fue reservado por otro paciente. Por favor elige otro horario.");
         }

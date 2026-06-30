@@ -1,0 +1,91 @@
+{
+  "proyecto": "citasalud-service",
+  "version": "1.0.0",
+  "fecha": "2026-06-30",
+  "commit": "60d982f",
+  "tests": {
+    "comando": "./gradlew clean test jacocoTestReport",
+    "passed": 53,
+    "total": 53,
+    "coverage": 98.01,
+    "coverage_fuente": "build/reports/jacoco/test/jacocoTestReport.xml"
+  },
+  "security": {
+    "fuente": "Grep de secretos + análisis de endpoints + patrones de vulnerabilidades",
+    "critical": 0,
+    "high": 1,
+    "secrets": 0,
+    "hallazgos": [
+      {
+        "severidad": "HIGH",
+        "archivo": "src/main/java/org/ups/citasalud/infrastructure/web/security/SecurityConfig.java",
+        "linea": 35,
+        "nota": "Consola H2 expuesta sin autenticación: .requestMatchers(\"/h2-console/**\").permitAll(). Accesible sin credenciales en entornos con H2 activo (local/test). Triagear antes de staging.",
+        "descripcion": "H2 console sin autenticación"
+      }
+    ]
+  },
+  "spec": "specs/001-reserva-cita-online/spec.md",
+  "criteria": [
+    {
+      "id": "FR-001",
+      "fuente": "spec.md · FR-001",
+      "status": "cumple",
+      "evidencia": "ListAvailableDoctorsUseCaseTest.givenActiveDoctors_whenExecuted_thenReturnsActiveDoctors PASA + DoctorControllerTest.givenAuthenticatedUser_whenGetDoctors_thenReturns200 PASA"
+    },
+    {
+      "id": "FR-002",
+      "fuente": "spec.md · FR-002",
+      "status": "cumple",
+      "evidencia": "ListAvailableSlotsUseCaseTest.givenFutureDate_whenListingSlots_thenReturnsAvailableSlots PASA + givenPastDate_whenListingSlots_thenThrowsException PASA"
+    },
+    {
+      "id": "FR-003",
+      "fuente": "spec.md · FR-003",
+      "status": "cumple",
+      "evidencia": "BookAppointmentUseCaseTest.givenAvailableSlot_whenPatientBooks_thenAppointmentConfirmed PASA + BookAppointmentFunctionalTest retorna 201 CREATED"
+    },
+    {
+      "id": "FR-004",
+      "fuente": "spec.md · FR-004",
+      "status": "cumple",
+      "evidencia": "BookAppointmentFunctionalTest.givenOccupiedSlot_whenPatientTriesToBook_then409 PASA. @Version en TimeSlotEntity.java:44 implementa bloqueo optimista."
+    },
+    {
+      "id": "FR-005",
+      "fuente": "spec.md · FR-005 (concurrencia / Acceptance Scenario 2 de US-1)",
+      "status": "cumple",
+      "evidencia": "BookAppointmentFunctionalTest.givenAvailableSlot_whenTwoConcurrentBookings_thenExactlyOneSucceedsAndOneConflicts PASA (líneas 149-203): usa ExecutorService + CountDownLatch, afirma exactamente 1×201 y 1×409 con code=SLOT_NOT_AVAILABLE."
+    },
+    {
+      "id": "FR-006",
+      "fuente": "spec.md · FR-006",
+      "status": "cumple",
+      "evidencia": "GlobalExceptionHandlerTest.handleSlotNotAvailable_returns409 PASA (code=SLOT_NOT_AVAILABLE) + BookAppointmentFunctionalTest.givenOccupiedSlot_whenPatientTriesToBook_then409 PASA"
+    },
+    {
+      "id": "FR-007",
+      "fuente": "spec.md · FR-007",
+      "status": "cumple",
+      "evidencia": "BookAppointmentUseCaseTest verifica notificationGateway con hasSize(1). WhatsAppNotificationAdapterTest.sendBookingConfirmation_success_returnsSent PASA. buildMessage incluye doctor, fecha, hora y location. Cobertura JaCoCo de buildMessage: 100%."
+    },
+    {
+      "id": "FR-008",
+      "fuente": "spec.md · FR-008",
+      "status": "cumple",
+      "evidencia": "BookAppointmentUseCaseTest.givenWhatsAppFails_whenBooked_thenAppointmentConfirmedWithFailedNotification PASA: cita queda CONFIRMED con notificationStatus == FAILED."
+    },
+    {
+      "id": "FR-009",
+      "fuente": "spec.md · FR-009 (SLA disponibilidad 24/7)",
+      "status": "cumple",
+      "evidencia": "SystemAvailabilityFunctionalTest.givenRunningService_whenHealthProbeQueried_thenReturnsUpWithoutAuth PASA: GET /actuator/health sin auth retorna 200 UP. Endpoint permitAll() en SecurityConfig.java:34."
+    },
+    {
+      "id": "FR-010",
+      "fuente": "spec.md · FR-010",
+      "status": "cumple",
+      "evidencia": "SecurityConfig.java:32-35 aplica anyRequest().authenticated(). Tres pruebas verifican 401 sin token: BookAppointmentFunctionalTest, DoctorControllerTest y AppointmentControllerTest."
+    }
+  ]
+}

@@ -29,8 +29,16 @@ import org.ups.citasalud.infrastructure.web.dto.LoginResponse;
 import org.ups.citasalud.infrastructure.web.dto.TimeSlotResponse;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -134,6 +142,64 @@ class BookAppointmentFunctionalTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).containsKey("code");
         assertThat(response.getBody().get("code")).isEqualTo("SLOT_NOT_AVAILABLE");
+    }
+
+    @Test
+    @DisplayName("Given one available slot When two patients confirm it simultaneously Then exactly one 201 and one 409 SLOT_NOT_AVAILABLE (US-01 Scenario 2, FR-005)")
+    void givenAvailableSlot_whenTwoConcurrentBookings_thenExactlyOneSucceedsAndOneConflicts()
+            throws InterruptedException {
+        // Given - a single available slot for tomorrow
+        DoctorResponse[] doctors = listDoctors(authToken);
+        DoctorResponse doctor = doctors[0];
+        LocalDate tomorrow = LocalDate.now().plusDays(1);
+        TimeSlotResponse[] slots = listSlots(authToken, doctor.id(), tomorrow);
+        UUID slotId = Arrays.stream(slots)
+                .filter(s -> "AVAILABLE".equals(s.status()))
+                .findFirst().orElseThrow()
+                .id();
+
+        // When - two requests hit the SAME slot at the same instant (real race)
+        int threads = 2;
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch fireAtOnce = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threads);
+        List<Integer> statusCodes = Collections.synchronizedList(new ArrayList<>());
+        List<String> errorCodes = Collections.synchronizedList(new ArrayList<>());
+        HttpHeaders headers = bearerHeaders(authToken);
+
+        for (int i = 0; i < threads; i++) {
+            executor.submit(() -> {
+                ready.countDown();
+                try {
+                    fireAtOnce.await();
+                    ResponseEntity<Map> response = restTemplate.exchange(
+                            baseUrl + "/appointments", HttpMethod.POST,
+                            new HttpEntity<>(new BookAppointmentRequest(slotId), headers),
+                            Map.class);
+                    statusCodes.add(response.getStatusCode().value());
+                    Map body = response.getBody();
+                    if (body != null && body.get("code") != null) {
+                        errorCodes.add(String.valueOf(body.get("code")));
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+
+        assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+        fireAtOnce.countDown();
+        assertThat(done.await(20, TimeUnit.SECONDS)).isTrue();
+        executor.shutdownNow();
+
+        // Then - exactly one booking wins (201) and the other is rejected (409)
+        assertThat(statusCodes).hasSize(2);
+        assertThat(statusCodes.stream().filter(code -> code == 201).count()).isEqualTo(1);
+        assertThat(statusCodes.stream().filter(code -> code == 409).count()).isEqualTo(1);
+        assertThat(errorCodes).containsExactly("SLOT_NOT_AVAILABLE");
     }
 
     @Test

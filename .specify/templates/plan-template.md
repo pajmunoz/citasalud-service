@@ -40,7 +40,19 @@
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-[Gates determined based on constitution file]
+Verify compliance with the project constitution (`.specify/memory/constitution.md`). For each
+gate, mark ✅ compliant, ⚠️ partial, or ❌ violation with a note:
+
+| Gate | Status | Notes |
+|------|--------|-------|
+| Clean Architecture: dependency direction inward only | | |
+| BDD tests planned: unit + integration + functional | | |
+| SOLID/YAGNI/DRY: no violations in proposed design | | |
+| API First: OpenAPI contract drafted before implementation | | |
+| Coverage plan: JaCoCo thresholds ≥ 80% per-class and global | | |
+| Tech stack: Java 25, Spring Boot 4.x, openapi-generator | | |
+
+Any ❌ gate MUST be resolved before implementation begins.
 
 ## Project Structure
 

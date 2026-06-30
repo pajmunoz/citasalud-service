@@ -1,0 +1,375 @@
+openapi: "3.1.0"
+
+info:
+  title: CitaSalud API
+  description: >
+    API for the CitaSalud online appointment booking service.
+    Patients can browse doctors, view available time slots, and book appointments 24/7.
+  version: "1.0.0"
+  contact:
+    name: CitaSalud Team
+    email: dev@citasalud.co
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local development
+  - url: https://api.citasalud.co/api/v1
+    description: Production
+
+tags:
+  - name: Auth
+    description: Patient authentication
+  - name: Doctors
+    description: Browse available doctors and their time slots
+  - name: Appointments
+    description: Book and manage patient appointments
+
+paths:
+
+  # ─── Authentication ──────────────────────────────────────────────────────────
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: loginPatient
+      summary: Authenticate patient and obtain JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        "200":
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ─── Doctors ─────────────────────────────────────────────────────────────────
+
+  /doctors:
+    get:
+      tags: [Doctors]
+      operationId: listDoctors
+      summary: List all active doctors
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of active doctors
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DoctorResponse'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+
+  /doctors/{doctorId}/slots:
+    get:
+      tags: [Doctors]
+      operationId: listAvailableSlots
+      summary: List available time slots for a doctor on a given date
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: doctorId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: UUID of the doctor
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+            example: "2026-07-15"
+          description: Date to query available slots (YYYY-MM-DD, America/Bogota timezone)
+      responses:
+        "200":
+          description: List of available time slots for the requested doctor and date
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimeSlotResponse'
+        "400":
+          description: Invalid date format or past date
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          description: Doctor not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ─── Appointments ─────────────────────────────────────────────────────────────
+
+  /appointments:
+    post:
+      tags: [Appointments]
+      operationId: bookAppointment
+      summary: Book an available time slot (create appointment)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookAppointmentRequest'
+      responses:
+        "201":
+          description: Appointment successfully booked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentResponse'
+        "400":
+          description: Invalid request (missing fields, past slot, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "409":
+          description: >
+            Slot is no longer available (already booked by another patient).
+            The patient should select a different time slot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "422":
+          description: >
+            Patient has reached the maximum number of concurrent appointments (3).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /appointments/{appointmentId}:
+    get:
+      tags: [Appointments]
+      operationId: getAppointment
+      summary: Get details of a specific appointment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Appointment details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentResponse'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          description: Patient does not own this appointment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "404":
+          description: Appointment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /patients/me/appointments:
+    get:
+      tags: [Appointments]
+      operationId: listMyAppointments
+      summary: List all confirmed future appointments for the authenticated patient
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of the patient's upcoming appointments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AppointmentResponse'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+
+# ─── Components ────────────────────────────────────────────────────────────────
+
+components:
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid JWT token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+
+    # ── Auth ──────────────────────────────────────────────────────────────────
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: paciente@ejemplo.co
+        password:
+          type: string
+          format: password
+          minLength: 8
+          example: "S3cureP@ss"
+
+    LoginResponse:
+      type: object
+      required: [token, expiresIn]
+      properties:
+        token:
+          type: string
+          description: JWT bearer token
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        expiresIn:
+          type: integer
+          description: Token validity in seconds
+          example: 28800
+
+    # ── Doctor ────────────────────────────────────────────────────────────────
+
+    DoctorResponse:
+      type: object
+      required: [id, fullName, specialty, location]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "d1f2a3b4-0000-0000-0000-000000000001"
+        fullName:
+          type: string
+          example: "Dra. María López"
+        specialty:
+          type: string
+          example: "Medicina General"
+        location:
+          type: string
+          description: Physical address or consulting room included in WhatsApp confirmation
+          example: "Consultorio 301 — Sede Norte, Calle 100 #15-20, Bogotá"
+
+    # ── Time Slot ─────────────────────────────────────────────────────────────
+
+    TimeSlotResponse:
+      type: object
+      required: [id, startDateTime, endDateTime, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "a1b2c3d4-0000-0000-0000-000000000010"
+        startDateTime:
+          type: string
+          format: date-time
+          description: ISO 8601 in America/Bogota timezone offset
+          example: "2026-07-15T09:00:00-05:00"
+        endDateTime:
+          type: string
+          format: date-time
+          example: "2026-07-15T09:30:00-05:00"
+        status:
+          type: string
+          enum: [AVAILABLE, OCCUPIED]
+          description: Only AVAILABLE and OCCUPIED slots are returned (BLOCKED are hidden)
+
+    # ── Appointment ───────────────────────────────────────────────────────────
+
+    BookAppointmentRequest:
+      type: object
+      required: [timeSlotId]
+      properties:
+        timeSlotId:
+          type: string
+          format: uuid
+          description: UUID of the time slot the patient wishes to book
+          example: "a1b2c3d4-0000-0000-0000-000000000010"
+
+    AppointmentResponse:
+      type: object
+      required: [id, patientId, doctor, timeSlot, status, notificationStatus, confirmedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "e5f6a7b8-0000-0000-0000-000000000020"
+        patientId:
+          type: string
+          format: uuid
+        doctor:
+          $ref: '#/components/schemas/DoctorResponse'
+        timeSlot:
+          $ref: '#/components/schemas/TimeSlotResponse'
+        status:
+          type: string
+          enum: [CONFIRMED, CANCELLED]
+        notificationStatus:
+          type: string
+          enum: [PENDING, SENT, FAILED]
+          description: Status of the WhatsApp booking confirmation message
+        confirmedAt:
+          type: string
+          format: date-time
+          example: "2026-06-29T22:15:00-05:00"
+
+    # ── Error ─────────────────────────────────────────────────────────────────
+
+    ErrorResponse:
+      type: object
+      required: [code, message, timestamp]
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code
+          example: "SLOT_NOT_AVAILABLE"
+        message:
+          type: string
+          description: Human-readable explanation
+          example: "El turno seleccionado ya no está disponible. Por favor elige otro horario."
+        timestamp:
+          type: string
+          format: date-time
+          example: "2026-06-29T22:15:00-05:00"
